@@ -10,8 +10,7 @@ export default function App() {
   const cameraRef = useRef<any>(null);
 
   useEffect(() => {
-    initDB();
-    load();
+    initDB().then(load);
   }, []);
 
   const load = async () => {

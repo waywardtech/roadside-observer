@@ -1,8 +1,10 @@
 # Roadside Observer
 
-> **Status:** Early working MVP (`App.tsx` implements camera capture, quick notes, and local SQLite persistence). Extended catalog, subject-chip tagging, gallery filtering, and PDF export modules are scaffolded in `src/` and awaiting v2 wiring.
+**A private travel journal for the things you spot on the road.** Take a photo, add a note, and keep it on your phone: regional plate designs, museum decals, park stickers and roadside culture. No account, no server.
 
-Roadside Observer is an Expo + React Native mobile app for **manual vehicle travel logging and collecting** — documenting road trips, regional plate designs, museum decals, park stickers, and roadside culture with local-only SQLite storage.
+> **Status:** early prototype. Photo capture, notes and on-device storage are written. Subject tags and PDF export are drafted in `src/` but not connected to the app yet.
+
+Built with Expo and React Native for iPhone and Android.
 
 ## Positioning
 
@@ -26,12 +28,20 @@ This project is intentionally a **manual travel journal and collecting app**. It
 
 ## Getting started
 
+You need [Node.js](https://nodejs.org) 20 or later, plus Xcode (iPhone, on a Mac) or Android Studio (Android).
+
 ```bash
+git clone https://github.com/waywardtech/roadside-observer.git
+cd roadside-observer
 npm install
-npx expo start
+npm run ios       # or: npm run android
 ```
 
-Use the Expo QR flow or run `npm run ios`, `npm run android`, or `npm run web` (type-check with `npm run typecheck`).
+Either command builds the app and opens it in a simulator or on a connected phone. Use a real phone to take photos: the iPhone simulator has no camera.
+
+This project uses Expo SDK 53. The Expo Go app from the app stores supports only recent SDKs, so it may not open this one; the commands above don't need it. There is no web version.
+
+Check the types with `npm run typecheck`.
 
 ## License
 
