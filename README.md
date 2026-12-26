@@ -15,7 +15,7 @@ This project is intentionally a **manual travel journal and collecting app**. It
 - **Working in `App.tsx` today:**
   - Request camera permission & live camera preview (`expo-camera`)
   - Capture photo with a text note
-  - Copy new photos into app document storage before saving their paths. Existing cache-backed records are unchanged. Removing the app can remove the journal.
+  - Copy new photos into app document storage before saving their paths. Use **Keep cached photos in journal** to copy older JPEGs still present in the current app cache. Missing photos cannot be recovered. A failed copy leaves the original record and note intact. The gallery remains accessible without camera permission. Removing the app can remove the journal.
   - Save and list entries locally in SQLite (`src/services/database.ts`)
 - **Scaffolded in `src/` for v2 (not yet wired into `App.tsx`):**
   - Subject tagging UI & constants (`src/components/SubjectChips.tsx`, `src/constants/subjects.ts`)

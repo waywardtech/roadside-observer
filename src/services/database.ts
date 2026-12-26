@@ -16,3 +16,10 @@ export const getEntries = async () => {
   const result = await db.getAllAsync<SavedEntry>('SELECT * FROM entries ORDER BY id DESC');
   return result;
 };
+
+export const replacePhotoUri = async (id: number, oldUri: string, newUri: string) => {
+  const result = await db.runAsync(
+    'UPDATE entries SET uri = ? WHERE id = ? AND uri = ?', newUri, id, oldUri,
+  );
+  return result.changes === 1;
+};

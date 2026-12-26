@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { savePhoto } from './src/services/savePhoto.ts';
+import { displayUri, isCachedPhoto, preserveCachedPhotos, savePhoto } from './src/services/savePhoto.ts';
 
 function fixture() {
   const events = [];
@@ -33,4 +33,46 @@ test('failed copy never writes a row and cleanup preserves the cause', async () 
   storage.deleteAsync = async () => { throw Error('cleanup'); };
   await assert.rejects(savePhoto('cache', '', storage, async () => events.push('insert')), /storage full/);
   assert.deepEqual(events, []);
+});
+
+test('only migrate JPEGs within the current app cache', () => {
+  const root = 'file:///app/cache/';
+  assert.ok(isCachedPhoto(root + 'Camera/abc-123.jpg', root));
+  for (const suffix of ['../other.jpg', 'Camera/%2E%2E/x.jpg', 'photo.png', 'x.jpg?url=other']) {
+    assert.equal(isCachedPhoto(root + suffix, root), false);
+  }
+  assert.equal(isCachedPhoto('file:///app/old/image.jpg', root), false);
+  assert.equal(isCachedPhoto(root + 'a.jpg', null), false);
+});
+
+test('continue past evicted images and discard only a stale replacement copy', async () => {
+  const { storage, events } = fixture();
+  storage.cacheDirectory = 'file:///cache/';
+  const copy = storage.copyAsync;
+  storage.copyAsync = async options => {
+    if (options.from.endsWith('1.jpg')) throw new Error('evicted');
+    return copy(options);
+  };
+  const entries = [1, 2, 3].map(id => ({ id, note: 'keep', uri: storage.cacheDirectory + id + '.jpg' }));
+  const changed = [];
+  const result = await preserveCachedPhotos(entries, storage, async (id, oldUri, newUri) => {
+    assert.equal(entries[id - 1].uri, oldUri);
+    changed.push([id, newUri]);
+    return id === 3;
+  });
+  assert.deepEqual(result, { saved: 1, failed: 2 });
+  assert.deepEqual(changed.map(([id]) => id), [2, 3]);
+  const deleted = events.filter(([op]) => op === 'delete').map(([, uri]) => uri);
+  assert.ok(deleted.every(uri => uri.startsWith(storage.documentDirectory)));
+  assert.ok(deleted.includes(changed[0][1]));
+  assert.ok(!deleted.includes(changed[1][1]));
+});
+
+test('resolve generated photo names after an app container move', () => {
+  const root = 'file:///new/Documents/';
+  const name = 'roadside-123-abc.jpg';
+  assert.equal(displayUri('file:///old/Documents/' + name, root), root + name);
+  for (const uri of ['file:///cache/x.jpg', 'https://example.org/' + name]) {
+    assert.equal(displayUri(uri, root), uri);
+  }
 });
