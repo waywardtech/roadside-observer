@@ -1,9 +1,22 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Linking, View, Text, TextInput, Button, FlatList, Image } from 'react-native';
+import { Alert, AppState, Linking, SafeAreaView, StatusBar, Platform, KeyboardAvoidingView, View, Text, TextInput, Button, FlatList, Image } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as FileSystem from 'expo-file-system';
 import { displayUri, isCachedPhoto, preserveCachedPhotos, savePhoto } from './src/services/savePhoto';
 import { initDB, insertEntry, getEntries, replacePhotoUri, type SavedEntry } from './src/services/database';
+
+function JournalPhoto({ uri }: { uri: string }) {
+  const [unavailable, setUnavailable] = useState(false);
+  if (unavailable) return (
+    <View style={{ padding: 12 }}>
+      <Text>Photo unavailable on this device.</Text>
+      <Button title="Retry loading photo" onPress={() => setUnavailable(false)} />
+    </View>
+  );
+  return <Image source={{ uri }} onError={() => setUnavailable(true)}
+    accessibilityLabel="Journal photo" accessible resizeMode="contain"
+    style={{ height: 180, backgroundColor: '#162330' }} />;
+}
 
 export default function App() {
   const [permission, requestPermission, refreshPermission] = useCameraPermissions();
@@ -61,6 +74,15 @@ export default function App() {
     if (!permission?.granted) setCameraReady(false);
   }, [permission?.granted]);
 
+  const enableCamera = async () => {
+    try {
+      if (permission?.canAskAgain) await requestPermission();
+      else await Linking.openSettings();
+    } catch {
+      Alert.alert('Camera access unavailable', 'Check camera access in your device settings. You can still browse your journal.');
+    }
+  };
+
   const capture = async () => {
     if (!cameraRef.current || capturing.current || !cameraReady || !ready) return;
     capturing.current = true;
@@ -83,46 +105,66 @@ export default function App() {
     }
   };
 
-  if (failed) return <Button title="Retry opening journal" onPress={initialize} />;
+  if (failed) return (
+    <View style={{ flex: 1, justifyContent: 'center', padding: 24 }}>
+      <Text>Could not open the journal. Check available storage and try again.</Text>
+      <Button title="Retry opening journal" onPress={initialize} />
+    </View>
+  );
   const cached = entries.some(entry => isCachedPhoto(entry.uri, FileSystem.cacheDirectory));
   const canCapture = permission?.granted && !cameraError;
   return (
-    <View style={{ flex: 1 }}>
-      {!permission ? <Text>Checking camera permission…</Text> : !permission.granted ? (
-        <Button title={permission.canAskAgain ? 'Grant Camera' : 'Open camera settings'}
-          onPress={() => permission.canAskAgain ? void requestPermission() : void Linking.openSettings()} />
-      ) : cameraError ? (
-        <Button title="Retry camera" onPress={() => setCameraError(false)} />
-      ) : (
-        <CameraView ref={cameraRef} style={{ flex: 1 }}
-          onCameraReady={() => setCameraReady(true)}
-          onMountError={() => { setCameraReady(false); setCameraError(true); }} />
-      )}
-      {canCapture && <>
-        <TextInput
-          accessibilityLabel="Photo note"
-          placeholder="Notes (plates, stickers, meaning...)"
-          value={note}
-          editable={!saving}
-          onChangeText={setNote}
-          style={{ borderWidth: 1, padding: 8 }}
-        />
-        <Button title={saving ? 'Saving…' : 'Capture'} disabled={!ready || !cameraReady || saving || migrating} onPress={capture} />
-      </>}
-      {cached && <Button title={migrating ? 'Copying…' : 'Keep cached photos in journal'}
-        disabled={saving || migrating} onPress={preserve} />}
-      <FlatList
-        style={{ flex: 1 }}
-        data={entries}
-        keyExtractor={entry => String(entry.id)}
-        ListEmptyComponent={<Text style={{ padding: 16 }}>{ready ? (canCapture ? 'Take a photo to start your journal.' : 'Your journal is empty.') : 'Opening journal…'}</Text>}
-        renderItem={({ item: e }) => (
-          <View style={{ margin: 10 }}>
-            <Image source={{ uri: displayUri(e.uri, FileSystem.documentDirectory) }} style={{ height: 100 }} />
-            <Text>{e.note}</Text>
-          </View>
+    <SafeAreaView style={{ flex: 1, backgroundColor: '#f4f7fa',
+      paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight : 0 }}>
+      <StatusBar barStyle="dark-content" />
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <Text accessibilityRole="header" style={{ fontSize: 22, fontWeight: '700', color: '#162330', padding: 12 }}>
+          Roadside journal{ready ? ' (' + entries.length + ')' : ''}
+        </Text>
+        {!permission ? <Text>Checking camera permission…</Text> : !permission.granted ? (
+          <Button title={permission.canAskAgain ? 'Grant Camera' : 'Open camera settings'}
+            onPress={enableCamera} />
+        ) : cameraError ? (
+          <Button title="Retry camera" onPress={() => setCameraError(false)} />
+        ) : (
+          <CameraView ref={cameraRef} style={{ flex: 1 }}
+            onCameraReady={() => setCameraReady(true)}
+            onMountError={() => { setCameraReady(false); setCameraError(true); }} />
         )}
-      />
-    </View>
+        {canCapture && <>
+          <TextInput
+            accessibilityLabel="Photo note"
+            placeholder="Notes (plates, stickers, meaning...)"
+            value={note}
+            editable={!saving}
+            onChangeText={setNote}
+            placeholderTextColor="#536272"
+            returnKeyType="done"
+            style={{ borderWidth: 1, borderColor: '#758696', borderRadius: 8, margin: 10,
+              fontSize: 16, color: '#162330', backgroundColor: 'white', padding: 12 }}
+          />
+          <Button title={saving ? 'Saving…' : !cameraReady ? 'Starting camera…' : 'Take photo'} disabled={!ready || !cameraReady || saving || migrating} onPress={capture} />
+        </>}
+        {cached && <Button title={migrating ? 'Copying…' : 'Keep cached photos in journal'}
+          disabled={saving || migrating} onPress={preserve} />}
+        <FlatList
+          style={{ flex: 1 }}
+          keyboardDismissMode="on-drag"
+          keyboardShouldPersistTaps="handled"
+          data={entries}
+          keyExtractor={entry => String(entry.id)}
+          ListEmptyComponent={<Text style={{ padding: 16 }}>{ready ? (canCapture ? 'Take a photo to start your journal.' : 'Your journal is empty.') : 'Opening journal…'}</Text>}
+          renderItem={({ item }) => {
+            const uri = displayUri(item.uri, FileSystem.documentDirectory);
+            return (
+              <View style={{ margin: 10, borderRadius: 10, overflow: 'hidden', backgroundColor: 'white' }}>
+                <JournalPhoto key={uri} uri={uri} />
+                {!!item.note && <Text selectable style={{ color: '#162330', fontSize: 16, padding: 12 }}>{item.note}</Text>}
+              </View>
+            );
+          }}
+        />
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
